@@ -1,0 +1,13 @@
+{
+  "name": "susa-home-3d",
+  "version": "1.0.0",
+  "description": "Interactive 3D architectural home & interior design studio for Sunaina, Sahil & Baby (99.30 m²)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node scripts/build-pages.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  }
+}

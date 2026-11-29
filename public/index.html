@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SuSa Home Studio · 3D Architectural Planner (WebGL)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23181614'/%3E%3Ctext x='32' y='41' font-family='Georgia,serif' font-size='24' font-weight='bold' fill='%23e8c796' text-anchor='middle'%3ESuSa%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=2.5" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.min.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Photo Ghost Reference Overlay (blends real apartment photo over calibrated 3D camera) -->
+  <img id="photo-ghost-overlay" class="photo-ghost-overlay hidden" alt="Real Apartment Photo Comparison" />
+
+  <!-- Floating Room 3D Labels & Photo Spot Pins Layers -->
+  <div id="room-labels-layer" class="room-labels-layer"></div>
+  <div id="photo-pins-layer" class="photo-pins-layer"></div>
+
+  <!-- First-Person Walk-In Reticle & Helper Banner -->
+  <div id="fps-hud" class="fps-hud hidden">
+    <div class="fps-reticle"></div>
+    <div class="fps-banner glass">
+      <span class="badge-gold">WALK-IN MODE</span>
+      <span><strong>W/S / Up-Down</strong> Walk · <strong>A/D</strong> Strafe · <strong>Left/Right / Drag</strong> Turn &amp; Look · <strong>Dbl-Click Floor</strong> Teleport · <strong>C</strong> Baby Height · <strong>E</strong> Door/TV/Shower · <strong>ESC</strong> Exit</span>
+      <button id="btn-exit-fps" class="btn-subtle">Exit Walk-In</button>
+    </div>
+    <!-- Touch / Trackpad Virtual Move Pad -->
+    <div class="fps-dpad">
+      <button data-move="forward" aria-label="Walk Forward">▲</button>
+      <div class="fps-dpad-mid">
+        <button data-move="left" aria-label="Step Left">◀</button>
+        <button data-move="backward" aria-label="Walk Back">▼</button>
+        <button data-move="right" aria-label="Step Right">▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Editorial Header -->
+  <header id="top-bar" class="top-bar glass">
+    <div class="brand-block">
+      <div class="brand-monogram">SuSa</div>
+      <div class="brand-copy">
+        <h1>SuSa Home Studio</h1>
+        <p>3D Architectural Studio · 99,30 m²</p>
+      </div>
+    </div>
+
+    <!-- Primary Camera View Mode Switcher -->
+    <nav class="view-switcher" aria-label="View Modes">
+      <button class="view-btn active" data-view="dollhouse" title="Smart Auto-Cutaway 3D Orbit (hides only camera-facing walls)">Smart 3D</button>
+      <button class="view-btn" data-view="interior" title="Full-Height 2.78m Architectural Walls"><span class="hide-mobile">Full </span>Interior</button>
+      <button class="view-btn" data-view="blueprint" title="Top-Down Architectural Plan View">Top Plan</button>
+      <button class="view-btn highlight" data-view="walkin" title="First-Person Walk-In Experience">Walk-In<span class="hide-mobile"> 1st Person</span></button>
+    </nav>
+
+    <div class="header-actions">
+      <button id="btn-nav-mode" class="icon-pill" title="Left-Drag orbits camera by default. Switch to Move Items (M) to freely drag furniture.">
+        <span>Navigate</span>
+      </button>
+      <button id="btn-toggle-photos" class="icon-pill active" title="Show/Hide 3D Reference Photo Pins">
+        <span>Photo Pins</span>
+      </button>
+      <button id="btn-toggle-plan" class="icon-pill" title="View Original Floorplan Blueprint">
+        <span>Floorplan</span>
+      </button>
+      <button id="btn-open-saves" class="icon-pill" title="Save or Load Shared Home Layouts">
+        <span>Layouts</span>
+      </button>
+      <button id="btn-zen" class="icon-pill" title="Toggle Cinema / Zen Mode (H)">
+        <span>Zen</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Secondary Room Quick-Jump Strip -->
+  <div id="room-nav" class="room-nav glass">
+    <button class="room-chip active" data-room="overview">Overview</button>
+    <button class="room-chip" data-room="raum1">Raum 1 · Living</button>
+    <button class="room-chip" data-room="kueche">Küche & Dining</button>
+    <button class="room-chip" data-room="raum3">Raum 3 · Master</button>
+    <button class="room-chip" data-room="raum2">Raum 2 · Nursery</button>
+    <button class="room-chip" data-room="bad">Bad · Spa Shower</button>
+    <button class="room-chip" data-room="loggia">Loggia Terrace</button>
+    <button class="room-chip" data-room="flur">Flur & Abst.</button>
+  </div>
+
+  <!-- Left Studio Drawer -->
+  <aside id="studio-drawer" class="studio-drawer glass">
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" data-tab="furnish">Furnish</button>
+      <button class="drawer-tab" data-tab="family">Family</button>
+      <button class="drawer-tab" data-tab="smarthome">Controls</button>
+      <button class="drawer-tab" data-tab="photos">Photos</button>
+      <button id="btn-collapse-drawer" class="drawer-collapse" title="Collapse Studio Panel">‹</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- TAB 1: FURNISH & DECORATE -->
+      <section id="tab-furnish" class="tab-pane active">
+        <div class="section-group">
+          <div class="section-header">
+            <span>Curated Interior Styles</span>
+            <small>1-Click Restyle</small>
+          </div>
+          <div class="preset-grid">
+            <button class="style-card active" data-style-preset="japandi">
+              <strong>Warm Japandi</strong>
+              <span>Bouclé & Honey Oak</span>
+            </button>
+            <button class="style-card" data-style-preset="berlin-loft">
+              <strong>Berlin Loft</strong>
+              <span>Cognac & Walnut</span>
+            </button>
+            <button class="style-card" data-style-preset="scandi-family">
+              <strong>Nordic Family</strong>
+              <span>Light Oak & Sage</span>
+            </button>
+            <button class="style-card" data-style-preset="unfurnished">
+              <strong>Empty Shell</strong>
+              <span>Start Fresh</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="section-group">
+          <div class="section-header">
+            <span>Architectural Finishes</span>
+          </div>
+          <div class="finish-row">
+            <label>Floor</label>
+            <select id="select-floor-style" class="luxury-select">
+              <option value="natural-oak" selected>Natural European Oak (Actual)</option>
+              <option value="herringbone-oak">European Oak Herringbone</option>
+              <option value="wide-plank-oak">Nordic Wide-Plank Oak</option>
+              <option value="smoked-walnut">Smoked Dark Walnut</option>
+              <option value="honed-travertine">Honed Roman Travertine</option>
+            </select>
+          </div>
+          <div class="finish-row">
+            <label>Walls</label>
+            <select id="select-wall-style" class="luxury-select">
+              <option value="gallery-alabaster">Gallery Warm Alabaster</option>
+              <option value="warm-greige">Cashmere Taupe Greige</option>
+              <option value="sage-atelier">Botanical Sage Mist</option>
+              <option value="terracotta-blush">Sunlit Terracotta Blush</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-group">
+          <div class="section-header">
+            <span>Add Furniture & Decor</span>
+            <small>Click to Place · Drag in 3D</small>
+          </div>
+          <div id="catalog-categories" class="cat-pills"></div>
+          <div id="catalog-list" class="catalog-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: FAMILY (SUNAINA, SAHIL & BABY) -->
+      <section id="tab-family" class="tab-pane">
+        <div class="section-group">
+          <div class="section-header">
+            <span>Home Residents</span>
+            <small>Draggable in 3D</small>
+          </div>
+
+          <div class="person-card" data-person="sunaina">
+            <div class="person-avatar sunaina-av">Su</div>
+            <div class="person-info">
+              <div class="person-top">
+                <strong>Sunaina</strong>
+                <label class="switch">
+                  <input type="checkbox" id="toggle-sunaina" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <p>Terracotta Knit · 1.66 m</p>
+              <div class="person-controls">
+                <select class="pose-select" data-pose-for="sunaina">
+                  <option value="standing">Pose: Standing</option>
+                  <option value="seated">Pose: Seated / Lounging</option>
+                  <option value="waving">Pose: Waving Hello</option>
+                </select>
+                <button class="btn-mini" data-focus-person="sunaina">Locate</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="person-card" data-person="sahil">
+            <div class="person-avatar sahil-av">Sa</div>
+            <div class="person-info">
+              <div class="person-top">
+                <strong>Sahil</strong>
+                <label class="switch">
+                  <input type="checkbox" id="toggle-sahil" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <p>Sage Merino · 1.81 m</p>
+              <div class="person-controls">
+                <select class="pose-select" data-pose-for="sahil">
+                  <option value="standing">Pose: Standing</option>
+                  <option value="seated">Pose: Seated / Lounging</option>
+                  <option value="waving">Pose: Waving Hello</option>
+                </select>
+                <button class="btn-mini" data-focus-person="sahil">Locate</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="person-card" data-person="baby">
+            <div class="person-avatar baby-av">Bb</div>
+            <div class="person-info">
+              <div class="person-top">
+                <strong>Baby</strong>
+                <label class="switch">
+                  <input type="checkbox" id="toggle-baby" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <p>Little SuSa · Cozy Onesie</p>
+              <div class="person-controls">
+                <select class="pose-select" data-pose-for="baby">
+                  <option value="playing" selected>Pose: Playing on Rug</option>
+                  <option value="standing">Pose: Toddler Steps</option>
+                  <option value="sleeping">Pose: Napping in Crib</option>
+                </select>
+                <button class="btn-mini" data-focus-person="baby">Locate</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="inline-check">
+            <label>
+              <input type="checkbox" id="toggle-name-badges" checked />
+              Show floating nameplates above family
+            </label>
+          </div>
+        </div>
+
+        <div class="section-group">
+          <div class="section-header">
+            <span>Family Life Moments</span>
+            <small>1-Click Staging</small>
+          </div>
+          <div class="preset-grid">
+            <button class="style-card" data-family-scene="living-evening">
+              <strong>Living Movie Night</strong>
+              <span>Sofa & Play Rug</span>
+            </button>
+            <button class="style-card" data-family-scene="kitchen-morning">
+              <strong>Morning Kitchen</strong>
+              <span>Coffee at the Island</span>
+            </button>
+            <button class="style-card" data-family-scene="nursery-bedtime">
+              <strong>Nursery Bedtime</strong>
+              <span>Baby in Oak Crib</span>
+            </button>
+            <button class="style-card" data-family-scene="loggia-sunset">
+              <strong>Loggia Sunset</strong>
+              <span>Covered Terrace</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SMART HOME & AMBIANCE CONTROLS -->
+      <section id="tab-smarthome" class="tab-pane">
+        <div class="section-group">
+          <div class="section-header">
+            <span>Natural Sun & Time of Day</span>
+          </div>
+          <div class="tod-grid">
+            <button class="tod-btn" data-tod="morning">Morning</button>
+            <button class="tod-btn active" data-tod="golden">Golden Hour</button>
+            <button class="tod-btn" data-tod="evening">Evening</button>
+            <button class="tod-btn" data-tod="night">Midnight</button>
+          </div>
+        </div>
+
+        <div class="section-group">
+          <div class="section-header">
+            <span>Smart Home Appliances</span>
+          </div>
+
+          <div class="smart-tile">
+            <div class="smart-tile-top">
+              <div>
+                <strong>65" OLED Smart TV</strong>
+                <small id="tv-channel-label">Alpine Hearth Fireplace</small>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-tv" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="smart-tile-actions">
+              <button id="btn-tv-channel" class="btn-mini">Next Channel ↻</button>
+              <button id="btn-focus-tv" class="btn-mini">View TV</button>
+            </div>
+          </div>
+
+          <div class="smart-tile">
+            <div class="smart-tile-top">
+              <div>
+                <strong>Spa Walk-In Rain Shower</strong>
+                <small>Water Droplets, Steam & Wet Stone</small>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-shower" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="smart-tile-actions">
+              <button id="btn-focus-shower" class="btn-mini">View Shower in Bad</button>
+            </div>
+          </div>
+
+          <div class="smart-tile">
+            <div class="smart-tile-top">
+              <div>
+                <strong>Ambient Soundscape</strong>
+                <small>Gentle Rain Shower & Hearth Audio</small>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-audio" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="smart-tile">
+            <div class="smart-tile-top">
+              <div>
+                <strong>Interior Doors</strong>
+                <small>Click any door in 3D or toggle all</small>
+              </div>
+              <div class="smart-tile-actions">
+                <button id="btn-doors-open" class="btn-mini">Open All</button>
+                <button id="btn-doors-close" class="btn-mini">Close All</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-group">
+          <div class="section-header">
+            <span>Architectural Lighting</span>
+            <div class="mini-pair">
+              <button id="btn-lights-all-on" class="link-btn">All On</button>
+              <span>·</span>
+              <button id="btn-lights-all-off" class="link-btn">All Off</button>
+            </div>
+          </div>
+          <div class="dimmer-row">
+            <span>Dimmer</span>
+            <input type="range" id="slider-brightness" min="0.2" max="1.8" step="0.05" value="1.0" />
+          </div>
+          <div id="room-lights-list" class="room-lights-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: REAL APARTMENT REFERENCE PHOTOS & OVERLAY COMPARE -->
+      <section id="tab-photos" class="tab-pane">
+        <div class="section-group">
+          <div class="section-header"><span>Reference Apartment Photos</span></div>
+          <p class="helper-copy">Click any photo to fly the 3D camera to the exact spot it was shot from, then use the Ghost Overlay slider to compare real finishes vs. 3D.</p>
+          <div id="photos-grid" class="photos-grid"></div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Re-open Drawer Handle when collapsed -->
+  <button id="btn-expand-drawer" class="drawer-expand glass hidden" title="Open Studio Drawer">
+    <span>✦ Studio</span>
+  </button>
+
+  <!-- Floating Selected Item Inspector (Move / Rotate / Upholstery Swatch / Delete) -->
+  <div id="selection-bar" class="selection-bar glass hidden">
+    <div class="sel-header">
+      <div>
+        <span class="sel-kicker">SELECTED ITEM (DRAG FLOOR TO MOVE)</span>
+        <strong id="sel-name">Cloud L-Sectional Sofa</strong>
+      </div>
+      <button id="btn-sel-deselect" class="sel-close" title="Deselect (Esc)">✕</button>
+    </div>
+    <div id="sel-swatches" class="sel-swatches"></div>
+    <div class="sel-actions">
+      <button id="btn-rot-left" class="btn-tool" title="Rotate -45° (Q)">⟲ -45°</button>
+      <input type="range" id="slider-rot" min="-3.1416" max="3.1416" step="0.05" value="0" title="Fine Rotation" />
+      <button id="btn-rot-right" class="btn-tool" title="Rotate +45° (E)">⟳ +45°</button>
+      <button id="btn-sel-dup" class="btn-tool" title="Duplicate Piece">Duplicate</button>
+      <button id="btn-sel-del" class="btn-tool danger" title="Remove Piece (Del)">Remove</button>
+    </div>
+  </div>
+
+  <!-- Bottom Smart Home Quick Dock -->
+  <div id="quick-dock" class="quick-dock glass">
+    <button id="dock-lights" class="dock-btn active" title="Toggle All Apartment Lights">
+      <span class="dock-dot"></span>
+      <span>Lights ON</span>
+    </button>
+    <button id="dock-tv" class="dock-btn active" title="Toggle 65-inch Living Room OLED TV">
+      <span class="dock-dot"></span>
+      <span>TV ON</span>
+    </button>
+    <button id="dock-shower" class="dock-btn" title="Toggle Bathroom Walk-in Rain Shower">
+      <span class="dock-dot"></span>
+      <span>Shower OFF</span>
+    </button>
+    <button id="dock-family" class="dock-btn active" title="Toggle Sunaina, Sahil & Baby">
+      <span class="dock-dot"></span>
+      <span>SuSa + Baby</span>
+    </button>
+    <button id="dock-walls" class="dock-btn active" title="Cycle Wall Mode: Auto Smart -> Low 1.1m -> Full 2.8m">
+      <span>Walls: Auto Smart</span>
+    </button>
+  </div>
+
+  <!-- On-Screen Camera Navigation Pad (above Minimap) -->
+  <div id="camera-controls-pad" class="camera-controls-pad glass" title="Camera Navigation Helpers (Also: Drag=Orbit, Right-Drag/WASD=Pan, Dbl-Click Floor=Move)">
+    <button id="cam-zoom-in" title="Zoom In (+)">+</button>
+    <button id="cam-zoom-out" title="Zoom Out (-)">−</button>
+    <button id="cam-rot-left" title="Orbit 45° (Q)">Turn 45°</button>
+    <button id="cam-reset" title="Reset Overview (R)">Reset</button>
+    <button id="cam-walk-here" title="Enter Walk-In View at Current Focus">Walk Here</button>
+  </div>
+
+  <!-- Photo vs 3D Compare Floating Card -->
+  <div id="photo-compare-card" class="photo-compare-card glass hidden">
+    <div class="photo-compare-head">
+      <div>
+        <span id="photo-compare-kicker" class="sel-kicker">PHOTO #01 · MATCHED 3D CAMERA</span>
+        <strong id="photo-compare-title">Raum 1 · Kitchen &amp; Loggia</strong>
+      </div>
+      <button id="btn-photo-close" class="sel-close" title="Close Photo Compare">✕</button>
+    </div>
+    <p id="photo-compare-caption" class="photo-compare-caption"></p>
+    <div class="photo-compare-preview">
+      <img id="photo-compare-thumb" src="" alt="Reference Photo" />
+    </div>
+    <div class="dimmer-row">
+      <span>Photo Blend</span>
+      <input type="range" id="slider-photo-ghost" min="0" max="1" step="0.02" value="0.45" title="Blend real photo over 3D scene" />
+      <small id="photo-ghost-pct">45%</small>
+    </div>
+    <div class="photo-compare-presets">
+      <button id="btn-photo-0" class="btn-mini" title="Pure 3D Model">3D Only</button>
+      <button id="btn-photo-ghost-50" class="btn-mini active" title="50% Ghost Blend">50% Blend</button>
+      <button id="btn-photo-100" class="btn-mini" title="100% Real Photo">100% Photo</button>
+      <button id="btn-photo-shell" class="btn-mini active" title="Hide furniture to match empty apartment photos">Empty Shell</button>
+    </div>
+    <div class="photo-compare-nav">
+      <button id="btn-photo-prev" class="btn-mini">← Prev Photo</button>
+      <button id="btn-photo-next" class="btn-mini">Next Photo →</button>
+    </div>
+  </div>
+
+  <!-- Bottom-Right Live Interactive Floorplan Radar -->
+  <div id="minimap-card" class="minimap-card glass" title="Click anywhere on plan to jump there">
+    <div class="minimap-head">
+      <span>99,30 m² Live Radar</span>
+      <small>Click to Teleport</small>
+    </div>
+    <canvas id="minimap-canvas" width="248" height="178"></canvas>
+  </div>
+
+  <!-- Reference Original Floorplan Modal -->
+  <div id="modal-floorplan" class="modal-backdrop hidden">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div>
+          <h2>Architectural Blueprint</h2>
+          <p>Calibrated 1:1 Floorplan (35 px = 1.00 m · 99,30 m²)</p>
+        </div>
+        <button class="modal-close" data-close-modal="modal-floorplan">✕</button>
+      </div>
+      <div class="floorplan-preview-wrap">
+        <img src="./assets/floorplan.png" alt="Apartment Floorplan" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Save / Load Layouts Modal -->
+  <div id="modal-saves" class="modal-backdrop hidden">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div>
+          <h2>Saved SuSa Home Layouts</h2>
+          <p id="saves-subtitle">Save designs in your browser or export JSON to share between devices.</p>
+        </div>
+        <button class="modal-close" data-close-modal="modal-saves">✕</button>
+      </div>
+      <div class="save-form">
+        <input type="text" id="input-layout-name" placeholder="e.g., Sunaina's Cozy Nursery + Bouclé Living" maxlength="55" />
+        <button id="btn-save-cloud" class="btn-gold">Save Layout</button>
+      </div>
+      <div class="save-io-row">
+        <button id="btn-export-json" class="btn-mini">Export JSON File</button>
+        <label class="btn-mini file-label">
+          Import JSON File
+          <input type="file" id="input-import-json" accept="application/json" hidden />
+        </label>
+      </div>
+      <div id="saved-layouts-list" class="saved-layouts-list"></div>
+    </div>
+  </div>
+
+  <!-- Toast Feedback Pill -->
+  <div id="toast" class="toast glass hidden"></div>
+
+  <script type="module" src="./js/app.js?v=2.5"></script>
+</body>
+</html>

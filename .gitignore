@@ -1,0 +1,9 @@
+node_modules/
+dist/
+logs/
+data/
+references/
+project.json
+.DS_Store
+*.log
+.playwright-mcp/
