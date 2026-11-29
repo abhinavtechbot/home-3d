@@ -1571,7 +1571,11 @@ function restoreFullHomeState(state) {
 
 const LOCAL_KEY = 'susa_home_3d_state_v2';
 const SAVED_LAYOUTS_KEY = 'susa_home_3d_saved_layouts_v1';
-let layoutStorageMode = 'unknown'; // 'server' | 'local'
+const IS_LOCAL_DEV_HOST =
+  location.hostname === '127.0.0.1' ||
+  location.hostname === 'localhost' ||
+  location.hostname === '[::1]';
+let layoutStorageMode = IS_LOCAL_DEV_HOST ? 'unknown' : 'local'; // 'server' | 'local'
 
 function saveLocalState() {
   try {
